@@ -2,5 +2,4 @@
 
 exports_files([
     "bvh.BUILD",
-    "openbimrl_api.BUILD",
 ])

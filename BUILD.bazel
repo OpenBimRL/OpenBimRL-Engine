@@ -67,7 +67,6 @@ ENGINE_JVM_SRCS = glob(
 
 ENGINE_JVM_DEPS = [
     "@bvh_src//:bvh",
-    "@openbimrl_schema//:openbimrl_api",
     "@maven//:com_github_ajalt_colormath_colormath_jvm",
     "@maven//:commons_io_commons_io",
     "@maven//:io_arrow_kt_arrow_core_jvm",

@@ -88,24 +88,6 @@ maven.install(
 use_repo(maven, "maven")
 
 # ---------------------------------------------------------------------------
-# OpenBimRL-Schema — standalone Engine CI fetches a pinned GitHub archive.
-# The monorepo root (openbimrl/MODULE.bazel) overrides this with
-# local_path_override → OpenBimRL-Schema/ when Workspace is the Bazel root.
-# Do NOT use local_path_override("../OpenBimRL-Schema") here: that path only
-# exists in the monorepo checkout, not in OpenBimRL-Engine's GitHub Actions.
-# ---------------------------------------------------------------------------
-
-bazel_dep(name = "openbimrl_schema", version = "2026.09.28")
-archive_override(
-    module_name = "openbimrl_schema",
-    integrity = "sha256-DHde/h9yZwAQwKRUnIU6EMyIy/d+BkbXXLiNhSXh3QE=",
-    strip_prefix = "OpenBimRL-Schema-0c5e6bd5eda9264228ccedd886e9529ca234dba1",
-    urls = [
-        "https://github.com/OpenBimRL/OpenBimRL-Schema/archive/0c5e6bd5eda9264228ccedd886e9529ca234dba1.tar.gz",
-    ],
-)
-
-# ---------------------------------------------------------------------------
 # Private / non-Central JVM libs — build from pinned GitHub source archives
 # (replaces vendored jars under third_party/). Same OpenBimRL commit as
 # CI local install / published GAV consumers.
