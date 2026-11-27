@@ -30,17 +30,9 @@ public class PrecalculationContext {
             return;
         }
 
-        for (Object entry : precalculations.getNodeOrGroupOrEdge()) {
-
-            if (entry instanceof NodeType) {
-                nodes.add((NodeType) entry);
-            } else if (entry instanceof EdgeType) {
-                edges.add((EdgeType) entry);
-            } else if (entry instanceof GroupType) {
-                // Groups are descriptive containers for the creator tool; execution uses flat nodes/edges.
-                groups.add((GroupType) entry);
-            }
-        }
+        Map<String, ClusterType> clusters = new HashMap<>();
+        flatten(precalculations.getNodeOrGroupOrCluster(), nodes, edges, groups, clusters);
+        rewriteClusterEdges(edges, clusters);
 
         //create NodeProxies from Nodes
         for (NodeType node : nodes) {
@@ -56,15 +48,19 @@ public class PrecalculationContext {
             //Set edge targets and node inputs
             if (edge.getTarget() != null && edge.getTargetHandle() != null) {
                 NodeProxy nodeProxy = nodeProxies.get(edge.getTarget());
-                nodeProxy.setInputEdge(edgeProxy, edge.getTargetHandle());
-                edgeProxy.setTargetNode(nodeProxy);
+                if (nodeProxy != null) {
+                    nodeProxy.setInputEdge(edgeProxy, edge.getTargetHandle());
+                    edgeProxy.setTargetNode(nodeProxy);
+                }
             }
 
             //Set edge sources and node outputs
             if (edge.getSource() != null && edge.getSourceHandle() != null) {
                 NodeProxy nodeProxy = nodeProxies.get(edge.getSource());
-                nodeProxy.setOutputEdge(edgeProxy, edge.getSourceHandle());
-                edgeProxy.setSourceNode(nodeProxy);
+                if (nodeProxy != null) {
+                    nodeProxy.setOutputEdge(edgeProxy, edge.getSourceHandle());
+                    edgeProxy.setSourceNode(nodeProxy);
+                }
             }
         }
 
@@ -116,13 +112,73 @@ public class PrecalculationContext {
         // We reuse the algorithm on all adjacent nodes to the current node
         for (EdgeProxy edge : nodeProxies.get(v).getOutputEdges()) {
             String neighborId = edge.getEdge().getTarget();
-
+            if (neighborId == null || !visited.containsKey(neighborId)) {
+                continue;
+            }
             if (!visited.get(neighborId))
                 topoSort(neighborId, visited, order);
         }
 
         // Put the current node in the array
         order.add(nodeProxies.get(v).getNode());
+    }
+
+    /**
+     * Nodes, edges and groups from a precalculation graph, including cluster subgraphs.
+     * Cluster elements themselves are not executable nodes; their subgraph is inlined and
+     * edges that address a cluster port are retargeted at {@code <clusterId>_I_<n>} /
+     * {@code <clusterId>_O_<n>}.
+     */
+    public static void flatten(List<Object> entries, List<NodeType> nodes, List<EdgeType> edges,
+                               List<GroupType> groups, Map<String, ClusterType> clusters) {
+        if (entries == null) {
+            return;
+        }
+        for (Object entry : entries) {
+            if (entry instanceof NodeType) {
+                nodes.add((NodeType) entry);
+            } else if (entry instanceof EdgeType) {
+                edges.add((EdgeType) entry);
+            } else if (entry instanceof GroupType) {
+                groups.add((GroupType) entry);
+            } else if (entry instanceof ClusterType) {
+                ClusterType cluster = (ClusterType) entry;
+                if (cluster.getId() != null) {
+                    clusters.put(cluster.getId(), cluster);
+                }
+                if (cluster.getSubGraph() != null) {
+                    flatten(cluster.getSubGraph().getNodeOrClusterOrGroup(), nodes, edges, groups, clusters);
+                }
+            }
+        }
+    }
+
+    public static List<NodeType> flattenNodes(PrecalculationsType precalculations) {
+        ArrayList<NodeType> nodes = new ArrayList<>();
+        if (precalculations == null) {
+            return nodes;
+        }
+        flatten(precalculations.getNodeOrGroupOrCluster(), nodes, new ArrayList<EdgeType>(),
+                new ArrayList<GroupType>(), new HashMap<String, ClusterType>());
+        return nodes;
+    }
+
+    private static void rewriteClusterEdges(List<EdgeType> edges, Map<String, ClusterType> clusters) {
+        if (clusters.isEmpty()) {
+            return;
+        }
+        for (EdgeType edge : edges) {
+            if (edge.getTarget() != null && clusters.containsKey(edge.getTarget())) {
+                int handle = edge.getTargetHandle() == null ? 0 : edge.getTargetHandle();
+                edge.setTarget(edge.getTarget() + "_I_" + handle);
+                edge.setTargetHandle(0);
+            }
+            if (edge.getSource() != null && clusters.containsKey(edge.getSource())) {
+                int handle = edge.getSourceHandle() == null ? 0 : edge.getSourceHandle();
+                edge.setSource(edge.getSource() + "_O_" + handle);
+                edge.setSourceHandle(0);
+            }
+        }
     }
 
 }

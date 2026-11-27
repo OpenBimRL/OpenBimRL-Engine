@@ -4,7 +4,6 @@ import de.rub.bi.inf.openbimrl.utils.pathfinding.IfcTestHelper
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
-import javax.xml.bind.JAXBElement
 
 /**
  * Regression: edges wired only to output handle > 0 must still participate in topo sort,
@@ -24,9 +23,8 @@ class PrecalculationGraphOrderTest {
     @Test
     fun `wall metric straight visualizer runs after planePlaneMetric`() {
         val path = IfcTestHelper.wallsParallelOpenBimRLPath()
-        @Suppress("UNCHECKED_CAST")
-        val element = de.rub.bi.inf.openbimrl.io.OpenBimRLReader.readFromFile(path) as JAXBElement<BIMRuleType>
-        val ctx = PrecalculationContext(element.value.precalculations)
+        val document = de.rub.bi.inf.openbimrl.io.OpenBimRLReader.readFromFile(path)
+        val ctx = PrecalculationContext(document.bimRule.first().precalculations)
 
         val metricId = "wall-metric"
         val straightVizId = "11993118-4c83-9819-604c-c9b817f60288"

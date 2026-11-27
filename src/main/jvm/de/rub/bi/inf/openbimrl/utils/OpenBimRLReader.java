@@ -2,18 +2,19 @@ package de.rub.bi.inf.openbimrl.utils;
 
 import de.rub.bi.inf.model.RuleBase;
 import de.rub.bi.inf.openbimrl.BIMRuleType;
+import de.rub.bi.inf.openbimrl.OpenBIMRLType;
 import de.rub.bi.inf.openbimrl.OpenRule;
-import static de.rub.bi.inf.openbimrl.io.OpenBimRLReader.readFromFile;
+import de.rub.bi.inf.openbimrl.io.OpenBimRLReader.UnsupportedSchemaException;
 
-import javax.xml.bind.JAXBElement;
 import javax.xml.bind.JAXBException;
 import javax.xml.stream.XMLStreamException;
 import java.io.File;
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.util.List;
 
 /**
- * A helper class to store and convert OpenBimRL files in a {@link RuleBase} context and hold them for execution.
+ * Loads updated OpenBimRL documents ({@code OpenBIMRL} / {@code openBIMRLType}) into the rule base.
+ * Legacy bare {@code BIMRule} files are rejected.
  *
  * @author Marcel Stepien, Andre Vonthron
  */
@@ -22,24 +23,16 @@ public class OpenBimRLReader {
     public OpenBimRLReader(List<File> files) {
         for (File f : files) {
             try {
-
-                Object obj = readFromFile(f.getAbsolutePath());
-
-                JAXBElement<?> element = (JAXBElement<?>) obj;
-                BIMRuleType bimRuleType = (BIMRuleType) element.getValue();
-
-                System.out.println(bimRuleType.getModelCheck());
-                System.out.println(bimRuleType.getPrecalculations());
-
-                OpenRule openRule = new OpenRule(bimRuleType.getModelCheck(), bimRuleType.getPrecalculations());
-
-                RuleBase.getInstance().addRule(openRule);
-
-            } catch (FileNotFoundException | JAXBException | XMLStreamException e) {
+                OpenBIMRLType document = de.rub.bi.inf.openbimrl.io.OpenBimRLReader.readFromFile(f.getAbsolutePath());
+                for (BIMRuleType bimRuleType : document.getBIMRule()) {
+                    OpenRule openRule = new OpenRule(bimRuleType.getModelCheck(), bimRuleType.getPrecalculations());
+                    RuleBase.getInstance().addRule(openRule);
+                }
+            } catch (UnsupportedSchemaException e) {
+                throw e;
+            } catch (IOException | JAXBException | XMLStreamException e) {
                 e.printStackTrace();
             }
         }
-
     }
-
 }

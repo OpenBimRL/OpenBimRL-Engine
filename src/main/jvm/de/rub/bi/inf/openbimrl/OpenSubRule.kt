@@ -76,9 +76,11 @@ class OpenSubRule(
             return true //if no applicability is set, allow all
         }
 
-        val rules = subCheck.getApplicability().getRules()
-
-        return interpretRules(rules)
+        val parts = subCheck.getApplicability().getRuleOrRules()
+        if (parts.isEmpty()) {
+            return true
+        }
+        return parts.all { interpret(it) }
     }
 
     private fun interpretSubCheckRules(ruleOrRules: List<Any>): Boolean {
