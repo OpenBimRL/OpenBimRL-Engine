@@ -20,14 +20,11 @@ class GetProperty(nodeProxy: NodeProxy) : AbstractFunction(nodeProxy) {
     lateinit var propertyName: String
 
     @FunctionOutput(0)
-    var value: List<String>? = null
+    var value: List<String?>? = null
 
     override fun execute() {
-        value = ifcElements.filter { element ->
-            element.properties.containsKey(propertySetName) &&
-                element.properties[propertySetName]!!.containsKey(propertyName)
-        }.map { element ->
-            element.properties[propertySetName]!![propertyName]!!
+        value = ifcElements.map { element ->
+            element.properties[propertySetName]?.get(propertyName)
         }
     }
 }

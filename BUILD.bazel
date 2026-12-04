@@ -209,6 +209,7 @@ java_test(
         "--select-class=de.rub.bi.inf.openbimrl.functions.annotations.FunctionPortDiscoveryTest",
         "--select-class=de.rub.bi.inf.openbimrl.functions.math.MaximumTest",
         "--select-class=de.rub.bi.inf.openbimrl.functions.math.BinaryNumericFunctionsTest",
+        "--select-class=de.rub.bi.inf.openbimrl.functions.ifc.PropertyInfoRuleMaskTest",
         "--select-class=de.rub.bi.inf.openbimrl.utils.ifc.ElementApproximationServiceTest",
         "--select-class=de.rub.bi.inf.openbimrl.utils.math.DistanceTest",
         "--select-class=de.rub.bi.inf.openbimrl.parallel.ParallelChecksOpenBimRLTest",
@@ -362,6 +363,7 @@ java_test(
         "--select-class=de.rub.bi.inf.openbimrl.functions.annotations.FunctionPortDiscoveryTest",
         "--select-class=de.rub.bi.inf.openbimrl.visualization.GltfVisualComposerTest",
         "--select-class=de.rub.bi.inf.openbimrl.functions.script.CustomScriptFunctionTest",
+        "--select-class=de.rub.bi.inf.openbimrl.functions.ifc.PropertyInfoRuleMaskTest",
     ],
     jvm_flags = [
         "-Djava.awt.headless=true",

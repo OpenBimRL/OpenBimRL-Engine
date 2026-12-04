@@ -18,11 +18,32 @@ class OpenSubRule(
 
     private var successes: ResultObjectGroup? = null
     private var failures: ResultObjectGroup? = null
+    private val failedRuleNotes = mutableListOf<String>()
+    private val failedItems = mutableListOf<String>()
+    private var omittedFailures = 0
+    /** When true, a false comparison is a failure. notexists records the matches instead. */
+    private var captureMisses = true
+
+    /** Rule lines for a failed sub check. Each line starts with the rule label. */
+    fun failedRuleLines(): List<String> {
+        if (checkedStatus != CheckedStatus.FAILED) return emptyList()
+        return failedRuleNotes.toList()
+    }
+
+    /** Values that missed a comparison in a failed sub check. */
+    fun failedElementLines(): List<String> {
+        if (checkedStatus != CheckedStatus.FAILED) return emptyList()
+        if (omittedFailures == 0) return failedItems.toList()
+        return failedItems + "… $omittedFailures more"
+    }
 
     override fun check(logger: RuleLogger?) {
         // Reset the check
         super.checkedStatus = CheckedStatus.UNCHECKED
         super.checkingProtocol.clear()
+        failedRuleNotes.clear()
+        failedItems.clear()
+        omittedFailures = 0
 
         successes = ResultObjectGroup("ResultSet: Successfully Checked")
         failures = ResultObjectGroup("ResultSet: Failed Checked")
@@ -118,46 +139,84 @@ class OpenSubRule(
         //Option to add a filter mask if quantifiers are provided
         val mask = rule.getFilter()?.let { FilterInterpreter.interpret(it, ruleIDtoValueMap) }
 
-        val factory = HandleQuantifierFactory(checkingProtocol, ruleIDtoValueMap, successes, failures, this::compare)
+        val factory = HandleQuantifierFactory(
+            checkingProtocol,
+            ruleIDtoValueMap,
+            successes,
+            failures,
+            this::compare,
+            this::noteCompared,
+        )
 
-        return when (rule.getQuantifier()) {
+        val quantifier = rule.getQuantifier()
+        captureMisses = quantifier != "notexists"
+        val itemMark = failedItems.size
+        val omittedMark = omittedFailures
+        val passed = when (quantifier) {
             "notexists" -> !factory.create(Boolean::or)(rule, mask)
             "exists" -> factory.create(Boolean::or)(rule, mask)
             "all" -> factory.create(Boolean::and)(rule, mask)
             "null", "undefined", "", null -> handleQuantifierDefault(rule)
             else -> false
         }
+        if (passed) {
+            while (failedItems.size > itemMark) failedItems.removeAt(failedItems.lastIndex)
+            omittedFailures = omittedMark
+        } else if (failedRuleNotes.size < MAX_FAILURE_ITEMS) {
+            failedRuleNotes.add(describeRuleFailure(rule))
+        }
+        return passed
+    }
+
+    private fun noteCompared(passed: Boolean, operand: Any?) {
+        if (captureMisses == passed) return
+        if (failedItems.size >= MAX_FAILURE_ITEMS) {
+            omittedFailures++
+            return
+        }
+        failedItems.add(describeCheckedValue(operand))
+    }
+
+    private fun describeRuleFailure(rule: RuleType): String {
+        val label = rule.getLabel()?.takeIf { it.isNotBlank() } ?: "Rule"
+        val leftName = rule.getOperand1().orEmpty()
+        val rightName = rule.getOperand2().orEmpty()
+        val operator = rule.getOperator().orEmpty()
+        val quantifier = rule.getQuantifier()?.takeIf { it.isNotBlank() }
+        val leftValue = describeCheckedValue(ruleIDtoValueMap[leftName] ?: leftName)
+        val rightValue = describeCheckedValue(ruleIDtoValueMap[rightName] ?: rightName)
+        val comparison = "$leftName $operator $rightName — $leftValue vs $rightValue"
+        return if (quantifier == null) "$label: $comparison" else "$label ($quantifier): $comparison"
     }
 
     private fun handleQuantifierDefault(rule: RuleType): Boolean {
         val ruleOperand1 = ruleIDtoValueMap[rule.getOperand1()] ?: rule.getOperand1()
         val ruleOperand2 = ruleIDtoValueMap[rule.getOperand2()] ?: rule.getOperand2()
 
-        when (ruleOperand1) {
+        val passed = when (ruleOperand1) {
             is Boolean -> {
                 val operand2 = ruleOperand2.toString().toBoolean()
-                return compare(ruleOperand1, operand2, rule.getOperator())
+                compare(ruleOperand1, operand2, rule.getOperator())
             }
 
             is Double -> {
                 val operand2 = ruleOperand2.toString().toDouble()
-                return compare(ruleOperand1, operand2, rule.getOperator())
+                compare(ruleOperand1, operand2, rule.getOperator())
             }
 
             is Int -> {
                 val operand2 = ruleOperand2.toString().toInt()
-                return compare(ruleOperand1, operand2, rule.getOperator())
+                compare(ruleOperand1, operand2, rule.getOperator())
             }
 
-            else -> {
-                // default Case
-                return compare(
-                    ruleOperand1.toString(),
-                    ruleOperand2.toString(),
-                    rule.getOperator()
-                )
-            }
+            else -> compare(
+                ruleOperand1.toString(),
+                ruleOperand2.toString(),
+                rule.getOperator()
+            )
         }
+        noteCompared(passed, ruleOperand1)
+        return passed
     }
 
     private fun compare(operand1: Any?, operand2: Any?, operator: String): Boolean {
@@ -169,17 +228,7 @@ class OpenSubRule(
         )
 
         when (val operatorLC = operator.lowercase(Locale.getDefault())) {
-            "equals" -> {
-                val b1 = operand1.toString().lowercase(Locale.getDefault())
-                val b2 = operand2.toString().lowercase(Locale.getDefault())
-
-                val trueVals = arrayOf("t", "true", "1")
-                val falseVals = arrayOf("f", "false", "0")
-                val boolVals = arrayOf(*trueVals, *falseVals)
-                if (b1 in boolVals && b2 in boolVals)
-                    return (b1 in trueVals) == (b2 in trueVals)
-                return b1 == b2
-            }
+            "equals" -> return ruleValuesEqual(operand1, operand2)
 
             "includes" -> {
                 if (operand1 is Collection<*>) {
@@ -201,3 +250,32 @@ class OpenSubRule(
         }
     }
 }
+
+fun ruleValuesEqual(operand1: Any?, operand2: Any?): Boolean {
+    val left = operand1.toString().lowercase(Locale.getDefault())
+    val right = operand2.toString().lowercase(Locale.getDefault())
+    if (isBooleanToken(left) && isBooleanToken(right)) {
+        return isTrueToken(left) == isTrueToken(right)
+    }
+    val leftHead = left.substringBeforeLast(':')
+    val rightHead = right.substringBeforeLast(':')
+    val leftTail = left.substringAfterLast(':')
+    val rightTail = right.substringAfterLast(':')
+    if (
+        ':' in left &&
+        ':' in right &&
+        leftHead == rightHead &&
+        isBooleanToken(leftTail) &&
+        isBooleanToken(rightTail)
+    ) {
+        return isTrueToken(leftTail) == isTrueToken(rightTail)
+    }
+    return left == right
+}
+
+private fun isBooleanToken(value: String): Boolean = value in BOOLEAN_TRUE || value in BOOLEAN_FALSE
+
+private fun isTrueToken(value: String): Boolean = value in BOOLEAN_TRUE
+
+private val BOOLEAN_TRUE = setOf("t", "true", "1")
+private val BOOLEAN_FALSE = setOf("f", "false", "0")

@@ -93,9 +93,10 @@ public class FilterInterpreter {
                     boolean checkNegation = filterAndInst.startsWith("!"); //perform negation, if provided
                     String filterStrip = filterAndInst.replace("!", "").replace(" ", "");
 
-                    if (filterMap.get(filterStrip).get(o) != null) {
-                        checkAnd = checkAnd && (checkNegation != Boolean.valueOf(filterMap.get(filterStrip).get(o).toString())
-                        );
+                    ArrayList<?> clause = filterMap.get(filterStrip);
+                    Object value = clause != null && o < clause.size() ? clause.get(o) : null;
+                    if (value != null) {
+                        checkAnd = checkAnd && (checkNegation != Boolean.valueOf(value.toString()));
                     } else {
                         checkAnd = false;
                     }

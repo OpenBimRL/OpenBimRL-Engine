@@ -9,7 +9,8 @@ class HandleQuantifierFactory(
     private val ruleIDtoValueMap: MutableMap<String, Any?>,
     private val successes: ResultObjectGroup?,
     private val failures: ResultObjectGroup?,
-    private val compare: (Any?, Any?, String) -> Boolean
+    private val compare: (Any?, Any?, String) -> Boolean,
+    private val onCompared: (Boolean, Any?) -> Unit = { _, _ -> },
 ) {
 
     private fun checkMask(rule: RuleType, mask: List<*>?, size: Int): Boolean {
@@ -24,7 +25,7 @@ class HandleQuantifierFactory(
         return rule.getOperand2().let {
             when (val op2 = ruleIDtoValueMap[it]) {
                 is Map<*, *> -> (op2[key] as? List<*>)?.get(index)
-                is AbstractCollection<*> -> op2.toTypedArray()[index]
+                is Collection<*> -> if (op2 is CharSequence) op2 else op2.toTypedArray()[index]
                 null -> it
                 else -> op2
             }
@@ -42,15 +43,25 @@ class HandleQuantifierFactory(
         var result = false
         for ((index, item) in list.withIndex()) {
             val op2 = getOperand2(rule, index, key)
-            result = result || compare(item, op2, rule.getOperator())
-
-            if (item is IfcPointer) {
-                if (result) successes?.children?.add(ResultObject(item))
-                else failures?.children?.add(ResultObject(item))
-            }
+            val comp = compare(item, op2, rule.getOperator())
+            result = result || comp
+            noteElement(comp, item)
         }
 
         return result
+    }
+
+    private fun compareOperand(operand: Any?, op2: Any?, rule: RuleType): Boolean {
+        if (operand is Collection<*> && operand !is CharSequence) {
+            return operand.any { compareOperand(it, op2, rule) }
+        }
+        return compare(operand, op2, rule.getOperator())
+    }
+
+    private fun publishMask(rule: RuleType, mask: ArrayList<Boolean>) {
+        val label = rule.getLabel()?.takeIf { it.isNotBlank() } ?: return
+        if (mask.isEmpty()) return
+        ruleIDtoValueMap[label] = mask
     }
 
     fun create(
@@ -78,7 +89,7 @@ class HandleQuantifierFactory(
                     }
                 }
 
-                is AbstractCollection<*> -> {
+                is Collection<*> -> {
                     if (!checkMask(rule, mask, operands.size)) return@inner false
 
                     for ((index, operand) in operands.withIndex()) {
@@ -89,22 +100,28 @@ class HandleQuantifierFactory(
 
                         val op2 = getOperand2(rule, index)
 
-                        val comp = compare(operand, op2, rule.getOperator())
-
-                        if (operand is IfcPointer) {
-                            if (comp) successes?.children?.add(ResultObject(operand))
-                            else failures?.children?.add(ResultObject(operand))
-                        }
+                        val comp = compareOperand(operand, op2, rule)
+                        noteElement(comp, operand)
                         newMask.add(comp)
                         result = operation(result, comp)
                     }
                 }
             }
 
+            publishMask(rule, newMask)
             return@inner result
 
 
         }
+    }
+
+    private fun noteElement(passed: Boolean, operand: Any?) {
+        onCompared(passed, operand)
+        if (operand !is IfcPointer) return
+        val group = if (passed) successes else failures
+        val children = group?.children ?: return
+        if (children.size >= MAX_FAILURE_ITEMS) return
+        children.add(ResultObject(operand))
     }
 
 }
